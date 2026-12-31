@@ -280,6 +280,22 @@ function bell(f,v=.08,d=2.4,wait=0){
     o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d*l+.05);
   }
 }
+// the last ten seconds: a dry mechanical tick that doubles its pace as the moment nears
+function tick(high,v,wait){
+  if(!AC||muted||AC.state!=='running')return;
+  const t=AC.currentTime+wait,n=AC.sampleRate*.03|0,b=AC.createBuffer(1,n,AC.sampleRate),q=b.getChannelData(0);
+  for(let i=0;i<n;i++)q[i]=(Math.random()*2-1)*(1-i/n)**6;
+  const c=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  c.buffer=b;f.type='bandpass';f.frequency.value=high?3600:2500;f.Q.value=2.2;g.gain.value=v*2.6;c.connect(f).connect(g).connect(AC.destination);c.start(t);
+  for(const [hz,k,d] of[[high?1650:1240,.5,.035],[high?210:165,.9,.07]]){
+    const o=AC.createOscillator(),h=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(hz*.7,t+d);
+    h.gain.setValueAtTime(v*k,t);h.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(h).connect(AC.destination);o.start(t);o.stop(t+d+.01);
+  }
+}
+function ticking(s){
+  const n=s>5?2:s>2?4:8,v=.12+(10-s)*.016;
+  for(let i=0;i<n;i++){if(s===1&&i>5)break;tick(i%2===0,v,i/n)}      // it holds its breath just before the hour
+}
 const SCALE=[196,220,247,294,330,392,440,494,587,659,784];
 
 /* ---------- the sealed scroll ---------- */
@@ -479,7 +495,7 @@ function clock(ms){
   const s=Math.ceil(ms/1000);if(s===lastSec)return;lastSec=s;
   if(s<=10){
     still();$('#wait').hidden=true;$('#ten').hidden=false;$('#ten').innerHTML=(newYear()?`<em>${year()} begins in</em>`:'')+`<span>${s}</span>`;$('#say').textContent='';
-    bell(SCALE[10-s]||196,.07,1.8);puff(4,50);return;
+    ticking(s);puff(4,50);return;
   }
   const p=[[s/86400|0,'days'],[(s/3600|0)%24,'hours'],[(s/60|0)%60,'minutes'],[s%60,'seconds']];if(!p[0][0])p.shift();
   $('#clock').innerHTML=p.map(([n,l])=>`<div><b>${[...pad(n)].map(c=>`<i>${c}</i>`).join('')}</b><span>${n===1?l.slice(0,-1):l}</span></div>`).join('');
