@@ -87,6 +87,16 @@ input:focus,textarea:focus{outline:0;border-color:var(--pale);box-shadow:0 1px 0
 #url{font-size:18px;margin-bottom:26px;text-overflow:ellipsis}
 .links{margin-top:16px}
 #sheet{position:relative;outline:0;width:min(100%,520px);height:max-content;flex-shrink:0;margin:auto 0}
+.sent{margin-top:24px;padding-top:18px;border-top:1px solid #d8b87840}
+.sent h2{font:italic 400 20px/1.3 var(--text);color:var(--gold);margin-bottom:4px}
+.sent ul{list-style:none;padding:0 10px 0 0;max-height:250px;overflow:auto}
+.sent li{display:flex;align-items:center;gap:14px;border-bottom:1px solid #d8b87826}
+.sent li:last-child{border:0}
+.sent button{background:none;border:0;min-height:44px;padding:8px 0}
+.sent .pick{flex:1;min-width:0;text-align:left;color:var(--ivory);overflow-wrap:anywhere;line-height:1.25}
+.sent .pick small{display:block;font-size:17px;color:var(--rose)}
+.sent .pick:hover{color:var(--pale)}
+.sent .drop{flex:none;font-size:17px;color:var(--rose);text-decoration:underline;text-decoration-color:#d8b87866;text-underline-offset:5px}
 #read .card{background:linear-gradient(90deg,#e6d3b4,#f9f2e8 7%,#fbf5ec 50%,#f9f2e8 93%,#e2cdab);color:var(--ink);border:0;padding:76px 60px 72px;width:100%;margin:0;box-shadow:none;animation:unroll 2.4s cubic-bezier(.45,.05,.2,1) .15s both}
 #read .card::before{inset:0 22px;border:0;border-left:1px solid #c9a45e;border-right:1px solid #c9a45e}
 @keyframes unroll{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
@@ -205,7 +215,7 @@ input:focus,textarea:focus{outline:0;border-color:var(--pale);box-shadow:0 1px 0
       </div>
       <p class="hint" id="hint" role="alert"></p>
       <button class="btn">Seal the message</button>
-      <button type="button" class="link" id="last" hidden></button>
+      <div class="sent" hidden></div>
     </form>
   </section>
 
@@ -215,7 +225,8 @@ input:focus,textarea:focus{outline:0;border-color:var(--pale);box-shadow:0 1px 0
       <p id="shareP"></p>
       <input id="url" readonly aria-label="Link to your letter">
       <button class="btn" id="copy">Copy the link</button>
-      <div class="links"><button class="link" id="prev">Preview the opening</button><button class="link" id="edit">Edit the message</button></div>
+      <div class="links"><button class="link" id="prev">Preview the opening</button><button class="link" id="edit">Edit the message</button><button class="link" id="fresh">Write another</button></div>
+      <div class="sent" hidden></div>
     </div>
   </section>
 
@@ -446,11 +457,28 @@ function go(m){
   $('#hit').hidden=!(m==='wait'||m==='ready');$('#hit').setAttribute('aria-label',m==='ready'?'Open the letter':'Touch the letter');
   $('#ten').hidden=true;$('#back').hidden=!(preview||own);$('#back').textContent=preview?'Back':'Preview or edit';
 }
-// the sender's own device remembers the last letter sealed on it; nothing leaves the browser
+// the sender's own device remembers the letters sealed on it; nothing leaves the browser
 let own=false;
-const kept={get(){try{return unpack(localStorage.getItem('unfurl.last'))}catch(e){return null}},set(v){try{localStorage.setItem('unfurl.last',pack(v))}catch(e){}}};
+const kept={
+  all(){try{const old=localStorage.getItem('unfurl.last'),a=JSON.parse(localStorage.getItem('unfurl.sent')||'[]');return[...new Set(old?[...a,old]:a)].filter(p=>{try{return unpack(p)}catch(e){return false}})}catch(e){return[]}},
+  save(a){try{localStorage.setItem('unfurl.sent',JSON.stringify(a.slice(0,60)));localStorage.removeItem('unfurl.last')}catch(e){}},
+  add(v){const p=pack(v),a=this.all();if(!a.includes(p))this.save([p,...a])},
+  has(v){return this.all().includes(pack(v))}
+};
+function listSent(sel,skip){
+  const box=$(sel+' .sent'),a=kept.all().filter(p=>p!==skip);box.hidden=!a.length;box.replaceChildren();if(!a.length)return;
+  const h=document.createElement('h2'),ul=document.createElement('ul');h.textContent=skip?'Your other sealed letters':'Your sealed letters';
+  for(const p of a){
+    const v=unpack(p),li=document.createElement('li'),b=document.createElement('button'),sm=document.createElement('small'),x=document.createElement('button');
+    b.type=x.type='button';b.className='pick';x.className='drop';b.textContent=v.to;sm.textContent=(moment(v.at)<=now()?'Opened ':'Opens ')+pretty(v.at);b.append(sm);x.textContent='Remove';x.setAttribute('aria-label','Remove the letter to '+v.to);
+    b.onclick=()=>{draft=v;share()};
+    x.onclick=()=>{if(x.dataset.sure){kept.save(kept.all().filter(q=>q!==p));listSent(sel,skip)}else{x.dataset.sure=1;x.textContent='Remove for good?';setTimeout(()=>{delete x.dataset.sure;x.textContent='Remove'},3500)}};
+    li.append(b,x);ul.append(li);
+  }
+  box.append(h,ul);
+}
 function form(v={}){
-  const k=kept.get();$('#last').hidden=!k;if(k)$('#last').textContent=`Open your sealed letter to ${k.to}`;
+  listSent('#write');
   own=false;preview=false;gift=null;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
   const t=new Date();t.setDate(t.getDate()+1);
   $('#fTo').value=v.to||'';$('#fFrom').value=v.from||'';$('#fMsg').value=v.msg||'';
@@ -474,7 +502,7 @@ $('#write form').addEventListener('submit',e=>{
   draft=v;bell(196,.08,2);bell(294,.07,2.4,.2);bell(392,.06,3,.4);puff(18,80);share();
 });
 function share(){
-  kept.set(draft);own=false;preview=false;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
+  kept.add(draft);listSent('#share',pack(draft));own=false;preview=false;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
   $('#url').value=location.href.split('#')[0]+'#'+pack(draft);
   $('#shareP').textContent=`Send this link to ${draft.to}. It opens ${pretty(draft.at)}.`;
   $('#copy').textContent='Copy the link';go('share');
@@ -483,7 +511,7 @@ $('#copy').onclick=async()=>{
   const u=$('#url');let ok=false;try{await navigator.clipboard.writeText(u.value);ok=true}catch(e){u.select();try{ok=document.execCommand('copy')}catch(_){}}
   $('#copy').textContent=ok?'Copied':'Select the link above to copy it';if(ok)bell(494,.06,1.6);
 };
-$('#last').onclick=()=>{draft=kept.get();if(draft)share()};
+$('#fresh').onclick=()=>{draft=null;form()};
 $('#edit').onclick=()=>form(draft);
 $('#prev').onclick=()=>{gift=draft;preview=true;waitFor(now()+13000)};
 $('#back').onclick=share;
@@ -522,7 +550,7 @@ $('#hit').onclick=touch;
 
 function open(){
   const h=location.hash.slice(1);if(!h)return form();
-  try{gift=unpack(h);preview=false;const k=kept.get();own=!!k&&pack(k)===pack(gift);if(own)draft=gift;waitFor(moment(gift.at))}
+  try{gift=unpack(h);preview=false;own=kept.has(gift);if(own)draft=gift;waitFor(moment(gift.at))}
   catch(e){form();hint('That link is damaged or incomplete. Ask them to send it again, or write your own.')}
 }
 
