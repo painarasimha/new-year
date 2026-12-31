@@ -205,6 +205,7 @@ input:focus,textarea:focus{outline:0;border-color:var(--pale);box-shadow:0 1px 0
       </div>
       <p class="hint" id="hint" role="alert"></p>
       <button class="btn">Seal the message</button>
+      <button type="button" class="link" id="last" hidden></button>
     </form>
   </section>
 
@@ -443,10 +444,14 @@ function go(m){
   for(const k in vis)$('#'+k).hidden=!vis[k];
   document.body.className=m+(m==='bloom'||m==='read'?' day':'');
   $('#hit').hidden=!(m==='wait'||m==='ready');$('#hit').setAttribute('aria-label',m==='ready'?'Open the letter':'Touch the letter');
-  $('#ten').hidden=true;$('#back').hidden=!preview;
+  $('#ten').hidden=true;$('#back').hidden=!(preview||own);$('#back').textContent=preview?'Back':'Preview or edit';
 }
+// the sender's own device remembers the last letter sealed on it; nothing leaves the browser
+let own=false;
+const kept={get(){try{return unpack(localStorage.getItem('unfurl.last'))}catch(e){return null}},set(v){try{localStorage.setItem('unfurl.last',pack(v))}catch(e){}}};
 function form(v={}){
-  preview=false;gift=null;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
+  const k=kept.get();$('#last').hidden=!k;if(k)$('#last').textContent=`Open your sealed letter to ${k.to}`;
+  own=false;preview=false;gift=null;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
   const t=new Date();t.setDate(t.getDate()+1);
   $('#fTo').value=v.to||'';$('#fFrom').value=v.from||'';$('#fMsg').value=v.msg||'';
   $('#fDay').min=local(new Date());$('#fDay').value=v.at?v.at.slice(0,10):local(t);$('#fTime').value=v.at?v.at.slice(11):'00:00';
@@ -469,7 +474,7 @@ $('#write form').addEventListener('submit',e=>{
   draft=v;bell(196,.08,2);bell(294,.07,2.4,.2);bell(392,.06,3,.4);puff(18,80);share();
 });
 function share(){
-  preview=false;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
+  kept.set(draft);own=false;preview=false;still();F.untie=F.lift=F.gone=0;flight=null;plan=[];clearSky();
   $('#url').value=location.href.split('#')[0]+'#'+pack(draft);
   $('#shareP').textContent=`Send this link to ${draft.to}. It opens ${pretty(draft.at)}.`;
   $('#copy').textContent='Copy the link';go('share');
@@ -478,6 +483,7 @@ $('#copy').onclick=async()=>{
   const u=$('#url');let ok=false;try{await navigator.clipboard.writeText(u.value);ok=true}catch(e){u.select();try{ok=document.execCommand('copy')}catch(_){}}
   $('#copy').textContent=ok?'Copied':'Select the link above to copy it';if(ok)bell(494,.06,1.6);
 };
+$('#last').onclick=()=>{draft=kept.get();if(draft)share()};
 $('#edit').onclick=()=>form(draft);
 $('#prev').onclick=()=>{gift=draft;preview=true;waitFor(now()+13000)};
 $('#back').onclick=share;
@@ -516,7 +522,7 @@ $('#hit').onclick=touch;
 
 function open(){
   const h=location.hash.slice(1);if(!h)return form();
-  try{gift=unpack(h);preview=false;waitFor(moment(gift.at))}
+  try{gift=unpack(h);preview=false;const k=kept.get();own=!!k&&pack(k)===pack(gift);if(own)draft=gift;waitFor(moment(gift.at))}
   catch(e){form();hint('That link is damaged or incomplete. Ask them to send it again, or write your own.')}
 }
 
